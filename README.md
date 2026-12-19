@@ -47,7 +47,7 @@ python3 scripts/build_godot_app.py --game GAME.pck --name "Game Name" --out buil
 python3 scripts/build_unity_app.py --help
 ```
 
-Run `python3 -m unittest discover tests` from the repository root. Tests use generated files. The Unity settings test needs UnityPy.
+Run `python3 -m unittest discover tests` from the repository root. Unity asset tests need UnityPy and lz4. Set `DXBC2MSL` and `DXBC_SAMPLE` to a built translator and valid DXBC file to test output failures.
 Set `GODOT_BIN` to a trusted Godot 4.6 executable to include the headless cursor test.
 
 ## Please note

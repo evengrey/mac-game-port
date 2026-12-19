@@ -17,28 +17,29 @@ _STRUCT_MEMBER = re.compile(r"^\s*(\w+_Type)\s+(\w+)\s*(?:\[\s*(\w+)\s*\])?\s*;"
 _MTX = re.compile(r"^hlslcc_mtx(\d)x(\d)(.+)$")
 
 
-def struct_layout(msl, struct_name, structs_out=None):
-    """Return (size, params) for `struct <struct_name> {...}` using Metal layout rules.
+def _layout(msl, struct_name, structs_out=None):
+    """Return (size, params, alignment) for `struct <struct_name> {...}` using Metal layout rules.
 
     Nested struct members are appended to structs_out as Unity struct params."""
     m = re.search(r"struct\s+" + re.escape(struct_name) + r"\s*\{(.*?)\};", msl, re.S)
     if not m:
         raise ValueError("struct %s not found" % struct_name)
     off, max_align, params = 0, 1, []
-    for line in m.group(1).splitlines():
+    for line in m.group(1).replace(";", ";\n").splitlines():
         if not line.strip():
             continue
         sm = _STRUCT_MEMBER.match(line)
         if sm:
             if structs_out is None:
                 raise ValueError("nested struct in %s" % struct_name)
-            ssize_, sparams = struct_layout(msl, sm.group(1))
-            salign = 16
-            count = int(sm.group(3)) if sm.group(3) and sm.group(3).isdigit() else 2
+            ssize_, sparams, salign = _layout(msl, sm.group(1))
+            if sm.group(3) and not sm.group(3).isdigit():
+                raise ValueError("Unknown struct array length " + sm.group(3))
+            count = int(sm.group(3) or 0)
             off = (off + salign - 1) // salign * salign
             structs_out.append({"name": sm.group(2), "index": off, "arraySize": count,
                                 "structSize": ssize_, "params": sparams})
-            off += ssize_ * count
+            off += ssize_ * max(count, 1)
             max_align = max(max_align, salign)
             continue
         mm = _MEMBER.match(line)
@@ -74,7 +75,11 @@ def struct_layout(msl, struct_name, structs_out=None):
             params.append(p)
         off += size * max(count, 1)
         max_align = max(max_align, align)
-    return (off + max_align - 1) // max_align * max_align, params
+    return (off + max_align - 1) // max_align * max_align, params, max_align
+
+
+def struct_layout(msl, struct_name, structs_out=None):
+    return _layout(msl, struct_name, structs_out)[:2]
 
 
 def param_entry(msl, refl, d3d_params):
@@ -102,13 +107,14 @@ def param_entry(msl, refl, d3d_params):
 
 def input_signature(dxbc_chunks):
     """Return [(semantic name+index, register, system value)] for inputs read by the program."""
-    isgn = dxbc_chunks.get(b"ISGN") or dxbc_chunks.get(b"ISG1")
+    extended = b"ISGN" not in dxbc_chunks
+    isgn = dxbc_chunks.get(b"ISG1" if extended else b"ISGN")
     if not isgn:
         return []
     n = struct.unpack_from("<I", isgn, 0)[0]
     out = []
     for i in range(n):
-        name_off, sem_idx, sv, comp, reg, mask, rw = struct.unpack_from("<5I2B", isgn, 8 + i * 24)
+        name_off, sem_idx, sv, comp, reg, mask, rw = struct.unpack_from("<5I2B", isgn, 12 + i * 32 if extended else 8 + i * 24)
         name = isgn[name_off:isgn.index(b"\0", name_off)].decode()
         if rw:  # only inputs the program actually reads get a vertex channel
             out.append((name + str(sem_idx), reg, sv))

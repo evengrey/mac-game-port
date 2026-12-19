@@ -4,11 +4,12 @@ The upstream licence covers repository code only. It grants no rights to
 third-party software, games or assets.
 
 From tools/shaderconv:
-- dxbc2msl.cpp, unityblob.py, mslcheck.m and hlslcc-unity-player.patch unchanged.
+- dxbc2msl.cpp checks output streams. unityblob.py checks entry sizes and versions.
+- mslcheck.m and hlslcc-unity-player.patch unchanged.
 - build.sh pins the full revision, supports a local clone and builds in isolation.
 - convert.py is a package module. Removed the standalone CLI, title-specific
   tables and compute path. Read assets from bytes and reject conversion failures.
-- metal.py uses a relative import. rdef.py uses a generic creator tag.
+- metal.py adapts imports, struct layout and input signatures. rdef.py uses a generic creator tag.
 - serialized.py checks format and bounds.
 From tools/make-icon.py: icon.py (renamed).
 

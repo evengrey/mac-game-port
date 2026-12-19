@@ -14,6 +14,8 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import sys
+import unicodedata
 
 from inspect_game import ANTI_CHEAT
 
@@ -39,7 +41,11 @@ def leaf(name):
 
 
 def inspect_game(game):
+    seen = set()
     for path in game.rglob("*"):
+        key = unicodedata.normalize("NFC", str(path)).casefold()
+        require(key not in seen, f"Case or Unicode collision: {path}")
+        seen.add(key)
         name = path.name.lower()
         require(not path.is_symlink(), f"Symlink in game: {path}")
         require(path.is_file() or path.is_dir(), f"Unsupported file: {path}")
@@ -58,6 +64,40 @@ def inspect_game(game):
     return data, exe
 
 
+def native_warnings(data, swaps, plugins):
+    supplied = {p.name.casefold() for p in plugins.iterdir()}
+    for path in sorted(data.rglob("*")):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(data)
+        if rel.parts[0] == "Plugins":
+            reason = ("Burst jobs need a managed fallback or matching Mac build"
+                      if "burst" in path.name.lower() else "plugin features may fail")
+            yield f"Omitted {rel} — {reason}"
+        elif path.suffix.lower() == ".dll" and not (rel.parent == Path("Managed") and path.name in swaps):
+            import dnfile
+            with dnfile.dnPE(str(path), fast_load=True, clr_lazy_load=True) as pe:
+                pe.parse_data_directories(directories=[14])
+                if not pe.net:
+                    yield f"Unchanged native Windows DLL {rel} — Mac code cannot load it"
+                    continue
+                for name in sorted({str(r.ImportScope.row.Name) for r in pe.net.mdtables.ImplMap or []}):
+                    if name == "__Internal":
+                        continue
+                    stem = re.sub(r"\.(dll|dylib|so)$", "", Path(name).name, flags=re.I)
+                    target = (stem if stem.startswith("lib") else "lib" + stem) + ".dylib"
+                    if not supplied.intersection((name.casefold(), target.casefold())):
+                        yield (f"{rel} imports {name} — calls may fail. For a vendor library add "
+                               f"--plugin ARM64_FILE {target}")
+
+
+def check_version(version):
+    require(re.fullmatch(r"2022\.3\.\d+f\d+", version),
+            f"Unsupported Unity {version}: expected 2022.3 release shader layout")
+    if version != "2022.3.22f1":
+        print(f"Warning: untested Unity patch {version}", file=sys.stderr)
+
+
 def player_version(binary):
     matches = re.findall(rb"\x00(\d+\.\d+\.\d+[abfp]\d+)_([0-9a-f]{12})\x00", binary)
     version, revision = one(set(matches), "UnityPlayer version and revision")
@@ -65,7 +105,10 @@ def player_version(binary):
 
 
 def patch_settings(raw, version, background):
+    from unity_shaders.serialized import _header
+    check_version(version)
     import UnityPy
+    _header(raw)
     objects = UnityPy.load(raw).objects
     result = bytearray(raw)
     for kind, field, old, new in (("BuildSettings", "m_GraphicsAPIs", [2], [16]),
@@ -153,15 +196,17 @@ def patch_catalog(path):
     require(len(entries) == 4 + 28 * struct.unpack_from("<I", entries)[0], "Invalid catalog entry table")
     seen = set()
     for i, provider, _, _, offset, _, _ in struct.iter_unpack("<7i", entries[4:]):
-        require(min(i, provider) >= 0, "Invalid catalog index")
+        require(0 <= i < len(ids) and 0 <= provider < len(catalog["m_ProviderIds"]), "Invalid catalog index")
         if not catalog["m_ProviderIds"][provider].endswith(".AssetBundleProvider"):
             continue
         name = ids[i]
         relative = Path(name[len(PREFIX):])
         require(name.startswith(PREFIX) and not relative.is_absolute() and ".." not in relative.parts
+                and ":" not in name and (path.parent / relative).resolve().is_relative_to(path.parent.resolve())
                 and offset not in seen, f"Unsupported bundle path or shared record: {name}")
         bundle = path.parent / relative
         require(bundle.is_file(), f"Missing bundle {bundle}")
+        require(bundle.suffix.lower() in BUNDLE_SUFFIXES, f"Unscanned catalog bundle: {bundle}")
         update_record(extra, offset, bundle.stat().st_size)
         seen.add(offset)
     require(seen, "No local bundle entries")
@@ -170,35 +215,43 @@ def patch_catalog(path):
     return len(seen)
 
 
+BUNDLE_SUFFIXES = (".bundle", ".unity3d")
+
+
 def candidates(data):
     for file in data.rglob("*"):
-        if file.is_file() and (file.suffix.lower() in (".assets", ".bundle", ".unity3d")
+        if file.is_file() and (file.suffix.lower() in (".assets", *BUNDLE_SUFFIXES)
                                or file.name == "unity_builtin_extra" or re.fullmatch(r"level\d+", file.name)):
             yield file
 
 
 def convert(args):
     from unity_shaders.convert import convert_file
-    file, work = args
+    file, work, version = args
     try:
-        return convert_file(file, work / "cache", work / "dxbc2msl")
+        return convert_file(file, work / "cache", work / "dxbc2msl", version)
     except Exception as exc:
         raise ValueError(f"{file}: {exc}") from exc
 
 
-def shaders(data, work, source, check):
+def shaders(data, work, source, check, version):
     subprocess.run(["bash", TOOLS / "build.sh", *([source.resolve()] if source else [])],
                    cwd=work, check=True)
     stats = Counter()
     with ProcessPoolExecutor(4) as pool:
-        for counts in pool.map(convert, ((p, work) for p in candidates(data)), chunksize=20):
+        for counts in pool.map(convert, ((p, work, version) for p in candidates(data)), chunksize=20):
             stats.update(counts)
+    warnings = []
+    for key in list(stats):
+        if key.startswith("Warning:"):
+            warnings.append(f"{key[9:]} (x{stats.pop(key)})")
     print(dict(stats), flush=True)
     require(stats["variant converted"], "No D3D11 variants found")
     if check:
         files = list((work / "cache").glob("*.metal"))
         for i in range(0, len(files), 500):
             subprocess.run([work / "mslcheck", *files[i:i + 500]], check=True)
+    return warnings
 
 
 def metadata(contents, template, args, exe, version, revision):
@@ -271,7 +324,8 @@ def build(args):
             subprocess.run(["lipo", str(Path(source).resolve()), "-verify_arch", "arm64"], check=True)
             shutil.copy(source, target)
         metadata(contents, template, args, exe, version, revision)
-        shaders(dest, work, args.hlslcc, args.check_metal)
+        warnings = list(native_warnings(data, swaps, plugins))
+        warnings.extend(shaders(dest, work, args.hlslcc, args.check_metal, version))
         aa = dest / "StreamingAssets/aa"
         if aa.exists():
             catalog = one(aa.glob("catalog*"), "local Addressables catalog.json")
@@ -280,6 +334,8 @@ def build(args):
         subprocess.run(["codesign", "--force", "--deep", "-s", "-", stage], check=True)
         subprocess.run(["codesign", "--verify", "--deep", "--strict", stage], check=True)
         publish(stage, output)
+    for warning in warnings:
+        print("Warning:", warning, file=sys.stderr)
     print(output)
 
 

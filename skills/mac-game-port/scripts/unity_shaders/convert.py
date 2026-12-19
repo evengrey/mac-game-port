@@ -31,8 +31,17 @@ EMPTY_COMMON = {k: [] for k in ("m_VectorParams", "m_MatrixParams", "m_TexturePa
 
 def blob_entries(t, pi):
     blob = bytes(t["compressedBlob"])
-    segs = [lz4.block.decompress(blob[o:o + c], uncompressed_size=d)
-            for o, c, d in zip(t["offsets"][pi], t["compressedLengths"][pi], t["decompressedLengths"][pi])]
+    offsets, sizes, lengths = (t[k][pi] for k in ("offsets", "compressedLengths", "decompressedLengths"))
+    if not len(offsets) == len(sizes) == len(lengths) or sum(lengths) > 256 << 20:
+        raise ValueError("Invalid or oversized shader segment table")
+    segs = []
+    for o, c, d in zip(offsets, sizes, lengths):
+        if o < 0 or c <= 0 or o + c > len(blob) or not 0 < d <= 256 << 20:
+            raise ValueError("Invalid shader segment bounds")
+        segment = lz4.block.decompress(blob[o:o + c], uncompressed_size=d)
+        if len(segment) != d:
+            raise ValueError("Unexpected shader segment length")
+        segs.append(segment)
     return U.entries(segs)
 
 
@@ -71,14 +80,17 @@ class Converter:
         pi = t["platforms"].index(D3D11)
         entries = blob_entries(t, pi)
         plan = []
+        removed = set()
         for si, ss in enumerate(t["m_ParsedForm"]["m_SubShaders"]):
+            stages = sorted({st for p in ss["m_Passes"] for st in OTHER_STAGES
+                             if p.get(st) and any(p[st]["m_PlayerSubPrograms"])})
+            if stages:
+                removed.add(si)
+                passes = ", ".join(f"{i} {p.get('m_Name', '')}".strip() for i, p in enumerate(ss["m_Passes"]))
+                self.stats[f"Warning: {t['m_ParsedForm']['m_Name']} removed subshader {si}, passes [{passes}] "
+                           f"({', '.join(stages)}) — effect may render incorrectly or disappear"] += 1
+                continue
             for pj, p in enumerate(ss["m_Passes"]):
-                extra = [st for st in OTHER_STAGES if p.get(st) and any(p[st]["m_PlayerSubPrograms"])]
-                if extra:
-                    # Geometry/tessellation stages have no HLSLcc Metal path here: leave the pass
-                    # without Metal programs so Unity skips the subshader and uses the fallback.
-                    self.stats["pass disabled (%s)" % "+".join(extra)] += 1
-                    continue
                 names = {i: n for n, i in p["m_NameIndices"]}
                 for stage, (d3d_types, mtype) in STAGE_TYPES.items():
                     prog = p[stage]
@@ -86,8 +98,10 @@ class Converter:
                     for li, lst in enumerate(prog["m_PlayerSubPrograms"]):
                         for k, sub in enumerate(lst):
                             if sub["m_GpuProgramType"] not in d3d_types:
-                                continue
+                                raise ValueError(f"Unsupported {stage} program type {sub['m_GpuProgramType']}")
                             pidx = prog["m_ParameterBlobIndices"][li][k]
+                            if not (0 <= pidx < len(entries) and 0 <= sub["m_BlobIndex"] < len(entries)):
+                                raise ValueError("Invalid shader blob index")
                             d3d_prog = U.parse_program(entries[sub["m_BlobIndex"]])
                             params = R.merge(common, U.parse_params(entries[pidx]))
                             dx = d3d_prog["code"][d3d_prog["code"].find(b"DXBC"):]
@@ -95,7 +109,9 @@ class Converter:
                             fixed = R.with_rdef(dx, R.build_rdef(params, major, minor, ptype))
                             plan.append((si, pj, stage, li, sub, mtype, d3d_prog, params, chunks,
                                          self.job_for(fixed)))
-        return plan
+        if removed and not plan:
+            raise ValueError("No supported programs remain in " + t["m_ParsedForm"]["m_Name"])
+        return plan, removed
 
     def run_jobs(self):
         """Phase 2: translate all pending jobs in one batch process (restarting after crashes)."""
@@ -125,11 +141,7 @@ class Converter:
     def build_shader(self, t, plan):
         """Phase 3: replace D3D11 platform data with Metal subprograms."""
         out_entries, cache = [], {}
-        # Subshaders that need geometry/tessellation stages can't run on Metal here. A subshader whose
-        # passes merely have no Metal programs still counts as supported, so Unity would draw it as
-        # nothing: drop them so Unity uses the Fallback.
-        tess_only = [si for si, ss in enumerate(t["m_ParsedForm"]["m_SubShaders"])
-                     if any(any(p.get(st) and any(p[st]["m_PlayerSubPrograms"]) for st in OTHER_STAGES) for p in ss["m_Passes"])]
+        plan, removed = plan
 
         def add(entry):
             if entry not in cache:
@@ -181,9 +193,9 @@ class Converter:
                     prog["m_ParameterBlobIndices"] = pidx
                     prog["m_CommonParameters"] = dict(EMPTY_COMMON)
 
-        if tess_only:
-            t["m_ParsedForm"]["m_SubShaders"] = [ss for si, ss in enumerate(t["m_ParsedForm"]["m_SubShaders"]) if si not in tess_only]
-            self.stats["tessellation subshader dropped (uses Fallback)"] += len(tess_only)
+        if removed:
+            t["m_ParsedForm"]["m_SubShaders"] = [ss for si, ss in enumerate(t["m_ParsedForm"]["m_SubShaders"]) if si not in removed]
+
         # Pack into segments, entries never straddle segments.
         segs, cur, table = [], bytearray(), []
         hdr = 4 + 12 * len(out_entries)
@@ -214,7 +226,7 @@ class Converter:
         return t
 
 
-def convert_file(src, work, translator):
+def convert_file(src, work, translator, version):
     """Convert every D3D11 shader in one bundle or serialized file; returns stats."""
     conv = Converter(work, translator)
     with open(src, "rb") as stream:
@@ -222,26 +234,37 @@ def convert_file(src, work, translator):
     is_bundle = raw.startswith(b"UnityFS\0")
     if src.suffix.lower() == ".bundle" and not is_bundle:
         raise ValueError("Expected UnityFS bundle")
-    if not is_bundle:
+    if is_bundle:
+        serialized.check_bundle(raw)
+    else:
         serialized._header(raw)
     env = UnityPy.load(raw)
     if not env.assets or (is_bundle and not hasattr(env.file, "save")):
         raise ValueError("Unknown Unity asset layout")
     plans = []
     for o in env.objects:
-        if o.type.name == "ComputeShader":
-            conv.stats["compute shaders unchanged"] += 1
-        if o.type.name != "Shader":
+        if o.type.name not in ("Shader", "ComputeShader"):
             continue
+        sf = o.assets_file
+        if sf.header.version != 22 or sf.unity_version != version:
+            raise ValueError(f"Unsupported shader layout {sf.unity_version} format {sf.header.version}, "
+                             f"expected {version} format 22")
         t = o.read_typetree()
+        if o.type.name == "ComputeShader":
+            conv.stats[f"Warning: unchanged compute shader {t['m_Name']} ({src.name} #{o.path_id}) "
+                       "— kernels may fail on Metal"] += 1
+            continue
         if t["platforms"] and t["platforms"] != [D3D11]:
             raise ValueError("Expected D3D11-only shader platforms")
+        if not t["platforms"]:
+            conv.stats[f"Warning: unchanged shader {t['m_ParsedForm']['m_Name']} — no platform, may not draw"] += 1
+            continue
         plan = conv.plan_shader(t)
         if plan is not None:
             plans.append((o, t, plan))
     if not plans:
         return conv.stats
-    conv.stats["unique programs"] = len(conv.jobs)
+    conv.stats["per-file translation jobs"] = len(conv.jobs)
     conv.run_jobs()
     conv.stats["programs failed"] = sum(1 for j in conv.jobs.values() if not j.ok)
 

@@ -68,9 +68,12 @@ static bool translate(const char* in, const char* outMetal, const char* outJson)
     GLSLShader out;
     if (!TranslateHLSLFromMem(dxbc.data(), kFlags, LANG_METAL, &ext, &deps, prec, r, &out))
         return false;
-    std::ofstream(outMetal) << out.sourceCode;
-    std::ofstream(outJson) << "[\n" << r.j.str() << "\n]\n";
-    return true;
+    std::ofstream metal(outMetal), json(outJson);
+    metal << out.sourceCode;
+    json << "[\n" << r.j.str() << "\n]\n";
+    metal.close();
+    json.close();
+    return metal && json;
 }
 
 // --batch: read "in<TAB>out.metal<TAB>out.json" lines from stdin, print "ok N" / "fail N" per line.

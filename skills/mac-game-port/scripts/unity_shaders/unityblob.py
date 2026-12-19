@@ -18,10 +18,16 @@ class R:
         self.p = (self.p + 3) & ~3
 
     def string(self):
-        n = self.i32(); s = self.b[self.p:self.p + n].decode("utf-8"); self.p += n; self.align(); return s
+        return self.bytes_().decode("utf-8")
 
     def bytes_(self):
-        n = self.i32(); v = self.b[self.p:self.p + n]; self.p += n; self.align(); return v
+        n = self.i32()
+        start = self.p
+        self.p += n
+        self.align()
+        if n < 0 or self.p > len(self.b):
+            raise ValueError("Invalid shader field length")
+        return self.b[start:start + n]
 
 
 class W:
@@ -46,11 +52,18 @@ class W:
 
 def entries(raw_segments):
     """Return list of entry byte strings from the decompressed segments."""
+    if not raw_segments or len(raw_segments[0]) < 4:
+        raise ValueError("Missing shader table")
     head = raw_segments[0]
     n = struct.unpack_from("<I", head, 0)[0]
+    end = 4 + 12 * n
+    if end > len(head):
+        raise ValueError("Truncated shader table")
     out = []
     for i in range(n):
         off, ln, seg = struct.unpack_from("<III", head, 4 + i * 12)
+        if seg >= len(raw_segments) or (seg == 0 and off < end) or off + ln > len(raw_segments[seg]):
+            raise ValueError("Invalid shader entry bounds")
         out.append(raw_segments[seg][off:off + ln])
     return out
 
@@ -66,6 +79,8 @@ def pack_entries(blobs):
 
 
 def parse_program(e):
+    if e[:4] != struct.pack("<i", VERSION):
+        raise ValueError("Unsupported shader blob version")
     r = R(e)
     d = {"version": r.i32(), "type": r.i32(), "stats": [r.i32(), r.i32(), r.i32(), r.i32()]}
     d["keywords"] = [r.string() for _ in range(r.i32())]
@@ -90,6 +105,8 @@ def write_program(d):
 
 
 def parse_params(e):
+    if e[:4] != struct.pack("<i", VERSION):
+        raise ValueError("Unsupported shader blob version")
     r = R(e)
     d = {"version": r.i32(), "groups": [], "bindings": []}
     for _ in range(r.i32()):

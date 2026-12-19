@@ -12,10 +12,11 @@ patches and testing copied saves. Success depends on the game, plugins and avail
 | Engine | Status |
 |---|---|
 | Godot 4 (GDScript) | One 4.6.0 game on 4.6.2, Apple M2. Signed app built. Chinese text and save/reload verified with the test pack. |
-| RPG Maker, Ren'Py, Unity, GameMaker, NW.js and others | Written guidance with sources, **not tested by this project** |
+| Unity Mono | One 2022.3.22f1 game on M2 through the start of chapter one. Copied save loaded, progress saved and opening video seen. Sound and offline startup unconfirmed. |
+| RPG Maker, Ren'Py, GameMaker, NW.js and others | Written guidance with sources, **not tested by this project** |
 | Encrypted packs, games that need a licence check or anti-cheat | Not supported, on purpose |
 
-The offline Steam stub provides neither achievements nor cloud sync.
+The Godot offline Steam stub provides neither achievements nor cloud sync.
 
 ## Install
 
@@ -31,6 +32,11 @@ Then ask: *"Make a Mac version of this game: ~/Downloads/SomeGame"*.
 Needs macOS and Python 3.9 or later. For Godot games it also needs the official Godot app with matching major and minor versions.
 Reading compressed scripts needs `zstd` or Python 3.14+ with Zstandard support.
 
+For [Unity Mono](skills/mac-game-port/references/unity.md), use the exact Mac Mono component,
+a compatible Mac Unity game you own for class libraries and matching native plugins.
+The builder translates D3D11 shaders to Metal and signs an arm64 app. See the guide for
+dependencies and the pinned HLSLcc fetch. The tested app also had a manual display menu fix.
+
 ## The scripts on their own
 
 ```bash
@@ -38,9 +44,10 @@ cd mac-game-port/skills/mac-game-port
 python3 scripts/inspect_game.py GAME_FOLDER
 python3 scripts/godot_pck.py list GAME.pck
 python3 scripts/build_godot_app.py --game GAME.pck --name "Game Name" --out build
+python3 scripts/build_unity_app.py --help
 ```
 
-Run `python3 -m unittest discover tests` from the repository root. Tests use generated files.
+Run `python3 -m unittest discover tests` from the repository root. Tests use generated files. The Unity settings test needs UnityPy.
 Set `GODOT_BIN` to a trusted Godot 4.6 executable to include the headless cursor test.
 
 ## Please note
@@ -61,9 +68,11 @@ MIT licence.
 这个 skill 帮 AI 判断游戏引擎，尝试制作 Mac 版 App，保留汉化并用存档副本测试。能否成功取决于游戏、插件和可用的运行环境。
 
 - **Godot 4**：实测一款 4.6.0 游戏（4.6.2，M2）。已构建并签名 App，在测试包中验证了中文显示、存档和重启读档。
-- **RPG Maker、Ren'Py、Unity、GameMaker 等**：只有附来源的操作指南，**本项目没有实测**。
+- **Unity Mono**：在 M2 上实测一款 2022.3.22f1 游戏，到第一章开头。已读入存档副本、推进剧情、存档并看到开场视频画面。声音和离线启动尚未确认。
+  [构建指南](skills/mac-game-port/references/unity.md)介绍如何准备完全匹配的 Mac Mono 组件、自有 Mac 游戏中的类库和原生插件。脚本把 D3D11 着色器转成 Metal，并为 arm64 App 签名。实测版本还单独修复了分辨率菜单。
+- **RPG Maker、Ren'Py、GameMaker 等**：只有附来源的操作指南，**本项目没有实测**。
 - **不支持**：加密的游戏包、必须通过正版验证或带反作弊的游戏。
-- 使用离线 Steam 替代脚本时没有成就和云存档。
+- Godot 使用离线 Steam 替代脚本时没有成就和云存档。
 
 安装方法见上面的 [Install](#install)。装好后直接说「帮我把这个游戏做成 Mac 版」就行。
 

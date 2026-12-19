@@ -1,0 +1,17 @@
+Source: https://github.com/wisnuub/ror2-silicon-macos
+Revision 9c403754aa786c34465fba389719b703bc492070, MIT (see LICENSE).
+The upstream licence covers repository code only. It grants no rights to
+third-party software, games or assets.
+
+From tools/shaderconv:
+- dxbc2msl.cpp, unityblob.py, mslcheck.m and hlslcc-unity-player.patch unchanged.
+- build.sh pins the full revision, supports a local clone and builds in isolation.
+- convert.py is a package module. Removed the standalone CLI, title-specific
+  tables and compute path. Read assets from bytes and reject conversion failures.
+- metal.py uses a relative import. rdef.py uses a generic creator tag.
+- serialized.py checks format and bounds.
+From tools/make-icon.py: icon.py (renamed).
+
+At build time the patch applies to https://github.com/Unity-Technologies/HLSLcc
+3ea1fcd6bd0ac445bc078de0bf32f0950188577b. See license.txt in that checkout
+for its MIT and dependency notices. No translator binary is included in the app.

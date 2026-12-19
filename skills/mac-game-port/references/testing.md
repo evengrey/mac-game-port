@@ -4,6 +4,23 @@ Use trusted game code and copied saves. A throwaway home redirects normal Godot 
 plugins and cloud clients may still reach real data. For other engines verify save isolation separately.
 Tell the user a window will appear, ask them to leave it alone and keep their pointer still. Never warp it.
 
+## Unity Mono
+
+Use [the Unity guide](unity.md) for save roots and failure diagnosis. Create an empty test home.
+Verify where a new slot lands before adding copied saves. Keep cloud sync separate.
+
+```bash
+open -n --env CFFIXED_USER_HOME="$TEST_HOME" "$APP" --args -logFile "$LOG" \
+  -screen-fullscreen 0 -screen-width 1280 -screen-height 720
+```
+
+Use a new log for each launch. Match its Mono path to the intended app and check the PID and
+executable path with `ps -p "$PID" -o command=`. Steam may take focus or request a relaunch.
+Refocus the game before diagnosing a hang. Preserve store checks. Stop on a failed licence check.
+Verify a new game through the first movie, then load an existing save and advance.
+Save to a fresh slot, quit fully and reload. Check reports from independent testers against
+the log, slot contents and timestamps. Record visible frames and audible sound separately.
+
 ## Godot 4 harness
 
 Use a fresh private directory. Repeat the app build's engine, loose file, stub and extension options.

@@ -1,6 +1,6 @@
 # Windows games on Apple Silicon — other engines
 
-**We have not tested any of these routes.** Treat the linked instructions as starting points. Compatibility with any particular game is unverified.
+The native Unity Mono route has one partial test. Treat the remaining routes as untested.
 
 ## Contents
 
@@ -56,9 +56,8 @@ Use the [ladder](#fallback-ladder) for technical failures only. Some recipes bel
 ## Unity
 
 - Look for a matching `*_Data` folder and `UnityPlayer.dll`. [Unity's build layout](https://docs.unity3d.com/2018.4/Documentation/Manual/WindowsPlayerIL2CPPBuildProducedFiles.html) identifies `GameAssembly.dll` as native IL2CPP code. Use Wine for that Windows build.
-- For a Mono candidate, inspect managed game assemblies under `*_Data/Managed`. Confirm the backend and read the full editor version from asset headers with [MacLauncher](https://github.com/procrastinine/maclauncher/blob/master/docs/game-types/UNITY.md).
-- Select Unity Mono and the **exact** Mac player version including the patch suffix. Let the launcher prepare the app. Check for Metal or OpenGL shader data and matching Mac plugins before testing a rendered scene.
-- Move to Wine if the player is unavailable, shaders are Direct3D-only, or required native imports or Windows desktop APIs are missing.
+- Follow [Unity Mono](unity.md) for the exact Mac runtime, donor libraries, D3D11 to Metal conversion and signing. One 2022.3.22f1 game reached the start of chapter one. Sound and offline startup remain unconfirmed.
+- Check native imports and compute requirements. For technical blockers try the fallback ladder. In the tested game Wine reached the menu and stalled on the opening H.264 movie. Run Sikarugir’s Wine through its own launcher.
 
 ## NW.js, Electron and HTML5
 
@@ -100,7 +99,7 @@ Use the [ladder](#fallback-ladder) for technical failures only. Some recipes bel
 
 ## Verification gaps
 
-- **Unverified** — Launch, performance and full playthrough on Apple Silicon for every route.
+- **Unverified** — Performance and full playthrough on Apple Silicon.
 - **Unverified** — Exact runtime matches where the game omits version metadata, including fused LÖVE imports.
 - **Unverified** — Per-game DLL, Steam integration, shader and movie compatibility.
 - **Unverified** — Save locations, migration and cloud sync for each title and host.

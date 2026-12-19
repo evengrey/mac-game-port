@@ -6,7 +6,8 @@ description: Try to make a small Windows-only game the user owns run on their Ma
 # Port a small Windows game to the Mac
 
 Some games separate portable data from the Windows runtime. Check for a compatible Mac runtime and plugins.
-One Godot 4.6 game was tested with the scripts. Other routes are untested. Tell the user which applies.
+Testing covered one Godot 4.6 game and the beginning of chapter one in one Unity 2022.3 Mono game.
+Unity sound and offline startup remain unconfirmed. Tell the user which route applies.
 Run examples from this skill directory with absolute paths to a separate workspace. Quote paths with spaces.
 
 ## Limits
@@ -25,9 +26,9 @@ Run examples from this skill directory with absolute paths to a separate workspa
 ### 1. Find the game, its patches and its saves
 
 Look for earlier sessions or notes if the user mentions previous work. The folder in use may hold a translation
-or mod that a fresh download would lose, so take files from the installed copy. Saves usually live elsewhere;
-`references/godot.md` lists the Godot locations. If the game is on another computer, copy the files over with
-whatever the user already has set up.
+or mod that a fresh download would lose, so take files from the installed copy. Check `references/godot.md` and `references/unity.md`
+for save locations. If the game is on another computer, copy the files over with whatever the user
+already has set up.
 
 Check first whether a Mac version already exists: the store page, or a `.app` in the game folder.
 
@@ -46,6 +47,7 @@ Check other packs, loose patches and platform requirements yourself. Stop at a b
 |---|---|
 | Godot 4, GDScript | `references/godot.md` |
 | Godot 3 or Godot C# | Last section of `references/godot.md` |
+| Unity Mono, D3D11 | `references/unity.md` and `scripts/build_unity_app.py` |
 | Any other engine | `references/other-engines.md` |
 | Engine has no Mac runtime, or the native route failed | The fallback section of `references/other-engines.md` |
 
@@ -63,7 +65,7 @@ progress or cursor, and why a click that "does nothing" is often a fault in the 
 
 A process that starts is not proof. Check, in this order, and record which ones you did:
 
-1. The title screen draws, with the right language and no missing glyphs.
+1. The title draws in the right language with no missing glyphs. Start a new game and verify the opening scene.
 2. An existing save loads.
 3. Clicks or keys move the game forward.
 4. The game writes a save, and a fresh process loads it.

@@ -1,6 +1,6 @@
 # Windows games on Apple Silicon — other engines
 
-The native Unity Mono route has one partial test. Treat the remaining routes as untested.
+The native Unity Mono route has been tried on two games. Treat the remaining routes as untested.
 
 ## Contents
 
@@ -56,7 +56,7 @@ Use the [ladder](#fallback-ladder) for technical failures only. Some recipes bel
 ## Unity
 
 - Look for a matching `*_Data` folder and `UnityPlayer.dll`. [Unity's build layout](https://docs.unity3d.com/2018.4/Documentation/Manual/WindowsPlayerIL2CPPBuildProducedFiles.html) identifies `GameAssembly.dll` as native IL2CPP code. Use Wine for that Windows build.
-- Follow [Unity Mono](unity.md) for the exact Mac runtime, donor libraries, D3D11 to Metal conversion and signing. One 2022.3.22f1 game reached the start of chapter one. Sound and offline startup remain unconfirmed.
+- Follow [Unity Mono](unity.md) for the exact Mac runtime, donor libraries, D3D11 to Metal conversion and signing. Two 2022.3 games ran, one through the start of chapter one and one small game with working input and saving. Offline startup remains unconfirmed.
 - Check native imports and compute requirements. For technical blockers try the fallback ladder. In the tested game Wine reached the menu and stalled on the opening H.264 movie. Run Sikarugir’s Wine through its own launcher.
 
 ## NW.js, Electron and HTML5

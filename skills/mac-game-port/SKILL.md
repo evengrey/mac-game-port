@@ -6,7 +6,7 @@ description: Try to make a small Windows-only game the user owns run on their Ma
 # Port a small Windows game to the Mac
 
 Some games separate portable data from the Windows runtime. Check for a compatible Mac runtime and plugins.
-Testing covered one Godot 4.6 game and the beginning of chapter one in one Unity 2022.3 Mono game.
+Testing covered one Godot 4.6 game and two Unity 2022.3 Mono games, neither played to the end.
 Unity sound and offline startup remain unconfirmed. Tell the user which route applies.
 Run examples from this skill directory with absolute paths to a separate workspace. Quote paths with spaces.
 

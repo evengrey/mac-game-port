@@ -1,9 +1,11 @@
 # Unity Mono on Apple Silicon
 
-One Unity 2022.3.22f1 game reached the beginning of chapter one on an M2.
+Two games ran on an M2. The first, on 2022.3.22f1, reached the beginning of chapter one.
 Title text, loading a copied save, advancing, writing a save, opening video frames
-and quitting were observed. Sound, offline startup and later scenes remain unverified.
-That app also had a display menu fix. The builder replaces assemblies by filename. Review engine and class library matches for collisions.
+and quitting were observed. Its sound, offline startup and later scenes remain unverified.
+That app also had a display menu fix. The second, a small URP 2D game on 2022.3.47f1 with
+FMOD, showed correct pictures, input and a save that survived a restart. Its player reported
+normal sound, without an independent check. Its ending and offline startup remain unverified. The builder replaces assemblies by filename. Review engine and class library matches for collisions.
 
 ## Choose the route
 
@@ -13,7 +15,7 @@ Check the store requirements and native imports yourself. Stop for anti-cheat,
 encryption or a failed licence check. File names only catch common blockers.
 GameAssembly.dll or il2cpp_data indicates native IL2CPP. Skip this builder.
 Use Unity 2022.3 final releases, format 22 loose files, D3D11 only and shader blob
-version 202012090. The builder warns for patches other than .22f1 and refuses
+version 202012090. The builder warns for patches other than .22f1 and .47f1 and refuses
 other release lines. Shader assets must match the player version and format 22.
 Use UnityFS with raw or LZ4 directories. The in-memory reader limits directory data
 to 16 MiB, declared expanded blocks to 1 GiB per bundle and expanded segments
@@ -52,6 +54,13 @@ Ask before downloads. Record the source, size and checksum of each component.
    If verification fails, obtain a verified replacement. Ad hoc app signing replaces
    signatures. Compare `nm -arch arm64 -gU "$DYLIB"` to required imports.
    For an import of steam_api64, use the target name libsteam_api64.dylib.
+   For FMOD prefer the arm64 fmodstudio library of the same 2.xx line from
+   [FMOD](https://www.fmod.com/download), which needs an account. System creation
+   returns 20 (header mismatch) when FMODUnity.dll passes another line. In the second
+   game a 2.03 library from an owned Mac game initialized without errors after both `ldc.i4 0x00020221`
+   operands that feed System_Create became 0x00020300 in a private copy of the DLL.
+   First compare every import to the exports and load all banks in no-sound mode.
+   Struct layouts may differ between lines, so listen to music and effects afterwards.
 4. Use Apple's command line tools, Git and a Python environment with UnityPy
    1.25.4, lz4 4.4.5, pefile 2024.8.26, dnfile 0.18.0 and CMake 4.5.1 on PATH.
    The builder fetches [Unity HLSLcc](https://github.com/Unity-Technologies/HLSLcc)

@@ -384,3 +384,16 @@ class Unity(unittest.TestCase):
             results = list(pool.map(run, ["one", "two"]))
         self.assertEqual(results.count(None), 1)
         self.assertIn((out / "marker").read_text(), results)
+
+    def test_missing_typed_uav(self):
+        from unity_shaders import rdef
+        # SM5 pixel shader with a float RWTexture2D at u3, then ret.
+        code = struct.pack("<7I", 0x50, 7, 0x0400189c, 0x11e000, 3, 0x5555, 0x0100003e)
+        params = {"groups": [], "bindings": []}
+        extra = rdef.typed_uavs({b"SHEX": code}, params)
+        blob = rdef.build_rdef(params, 5, 0, 0, extra)
+        self.assertEqual(struct.unpack_from("<7I", blob, 32), (4, 5, 4, 0xffffffff, 3, 1, 12))
+        self.assertIn(b"uav3\0", blob)
+        self.assertEqual(rdef.typed_uavs({}, params), [])
+        with self.assertRaises(ValueError):
+            rdef.typed_uavs({b"SHEX": code[:16]}, params)

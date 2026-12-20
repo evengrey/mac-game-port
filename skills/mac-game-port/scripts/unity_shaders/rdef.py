@@ -256,3 +256,30 @@ def with_rdef(dxbc, rdef):
     for p in parts:
         out += p
     return bytes(out)
+
+
+def typed_uavs(chunks, params):
+    """Recover SM5 typed UAVs bound by register (e.g. SetRandomWriteTarget)."""
+    code = chunks.get(b"SHEX")
+    if not code:
+        return []
+    words = struct.unpack("<%dI" % (len(code) // 4), code)
+    i = 2
+    resources = []
+    while i < len(words):
+        token = words[i]
+        op = token & 0x7ff
+        length = words[i + 1] if op == 53 else (token >> 24) & 127
+        if length < 1 or i + length > len(words):
+            raise ValueError("Invalid DXBC instruction length")
+        if op == 156:  # dcl_uav_typed, SM5.0 absolute register
+            if length != 4 or words[i + 1] != 0x11e000:
+                raise ValueError("Unsupported typed UAV declaration")
+            slot, types = words[i + 2:i + 4]
+            dim = {2: 2, 3: 4, 5: 8, 7: 3, 8: 5}.get((token >> 11) & 31)
+            if not dim or types not in (0x3333, 0x4444, 0x5555):
+                raise ValueError("Unsupported typed UAV format")
+            if not any(b["kind"] == 3 and b["index"] == slot for b in params["bindings"]):
+                resources.append(("uav%d" % slot, 4, types & 15, dim, 0xffffffff, slot, 1, 0xc))
+        i += length
+    return resources

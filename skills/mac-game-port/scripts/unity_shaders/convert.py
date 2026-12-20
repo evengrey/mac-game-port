@@ -106,7 +106,8 @@ class Converter:
                             params = R.merge(common, U.parse_params(entries[pidx]))
                             dx = d3d_prog["code"][d3d_prog["code"].find(b"DXBC"):]
                             major, minor, ptype, chunks = R.dxbc_info(dx)
-                            fixed = R.with_rdef(dx, R.build_rdef(params, major, minor, ptype))
+                            fixed = R.with_rdef(dx, R.build_rdef(params, major, minor, ptype,
+                                                                  R.typed_uavs(chunks, params)))
                             plan.append((si, pj, stage, li, sub, mtype, d3d_prog, params, chunks,
                                          self.job_for(fixed)))
         if removed and not plan:

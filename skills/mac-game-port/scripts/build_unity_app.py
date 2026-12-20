@@ -94,7 +94,7 @@ def native_warnings(data, swaps, plugins):
 def check_version(version):
     require(re.fullmatch(r"2022\.3\.\d+f\d+", version),
             f"Unsupported Unity {version}: expected 2022.3 release shader layout")
-    if version != "2022.3.22f1":
+    if version not in ("2022.3.22f1", "2022.3.47f1"):
         print(f"Warning: untested Unity patch {version}", file=sys.stderr)
 
 
